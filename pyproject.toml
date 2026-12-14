@@ -1,0 +1,10 @@
+[project]
+name = "digital-maestro"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "jsonpickle>=4.1.4",
+    "pytest>=9.2.0",
+]
