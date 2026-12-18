@@ -11,3 +11,27 @@ wheels/
 
 # Chat Data
 data/
+.uv-cache/
+.pytest_cache/
+.env*
+*.pem
+*.key
+secrets*
+credentials*
+datasets/
+models/
+archives/
+exports/
+*.json
+*.jsonl
+*.csv
+*.html
+*.zip
+*.parquet
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.gguf
+*.onnx
+*.pkl

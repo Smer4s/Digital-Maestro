@@ -1,86 +1,69 @@
-from dataclasses import dataclass
-import json
-import jsonpickle
+﻿from datetime import UTC, datetime
+
+from pipeline import import_file, process, unix_time
 
 
-@dataclass
-class ImportResult(object):
-    source: str
-    total_objects: int
-    imported_messages: int
-    owner_messages: int
-    skipped_messages: int
-    invalid_messages: int
+def normalize_text(text) -> str:
+    if text is None:
+        return ""
+    if isinstance(text, str):
+        return text
+    if not isinstance(text, list):
+        raise ValueError("Expected string or Telegram text array")
+    parts = []
+    for part in text:
+        if isinstance(part, dict):
+            part = part["text"]
+        if not isinstance(part, str):
+            raise ValueError("Invalid text fragment")
+        parts.append(part)
+    return "".join(parts)
 
 
-@dataclass
-class NormalizedMessage(object):
-    id: str
-    source: str
-    conversation_id: str
-    sender_id: str
-    is_owner: bool
-    timestamp: str
-    text: str
-    reply_to_id: str | None
-
-    # {
-    #   "id": "telegram:chat_001:12345",
-    #   "source": "telegram",
-    #   "conversation_id": "chat_001",
-    #   "sender_id": "user_001",
-    #   "is_owner": true,
-    #   "timestamp": "2026-10-15T12:30:00Z",
-    #   "text": "братан это пиздец ахахах",
-    #   "reply_to_id": null
-    # }
+def parse_message(msg):
+    if msg["type"] == "service":
+        return None
+    if msg["type"] != "message":
+        raise ValueError("Invalid Telegram message type")
+    text = normalize_text(msg["text"])
+    if not text.strip():
+        return None
+    if "date_unixtime" in msg:
+        date = unix_time(msg["date_unixtime"])
+    else:
+        if not isinstance(msg["date"], str):
+            raise ValueError("Expected ISO date")
+        date = datetime.fromisoformat(msg["date"])
+        if date.tzinfo is None:
+            raise ValueError("Missing timezone")
+        date = date.astimezone(UTC)
+    return text, date, msg.get("reply_to_message_id")
 
 
-def import_messages(input: str, output: str, user_id: str) -> ImportResult:
-    with open(input, 'r') as file:
-        json_load = json.load(file)
-        messages = json_load['messages']
-        conversation_id = json_load['id']
-        (processed_messages, imported, owner, skipped, failed) = process_messages(
-            messages, user_id, conversation_id, source='telegram')
-
-    with open(output, 'w') as file:
-        jsonpickle.set_preferred_backend('json')
-        jsonpickle.set_encoder_options('json', ensure_ascii=False)
-
-        file.write(jsonpickle.encode(processed_messages, unpicklable=False))
-
-    return ImportResult(source='telegram', total_objects=len(messages), imported_messages=imported, owner_messages=owner, skipped_messages=skipped, invalid_messages=failed)
-
-
-def process_messages(messages: list[dict[str]], user_id: str, conversation_id: str, source: str) -> tuple[list[NormalizedMessage], int, int, int, int]:
-    normalized_msg: list[NormalizedMessage] = []
-    (imported, owner, skipped, failed) = (0, 0, 0, 0)
-    for msg in messages:
-        try:
-            if msg['type'] != 'message':
-                skipped += 1
+def parse_export(data, owner_id):
+    if not isinstance(data, dict):
+        raise ValueError("Expected Telegram export object")
+    if "messages" in data:
+        chats = [data]
+    else:
+        chats = []
+        for key in ("chats", "left_chats"):
+            if key == "left_chats" and key not in data:
                 continue
-            text = msg['text']
-            if text == '':
-                skipped += 1
-                continue
-            msg_id = msg['id']
-            f_id = f'{source}:{conversation_id}:{msg_id}'
-            sender_id = msg['from_id']
-            is_owner = sender_id == user_id
-            if is_owner:
-                owner += 1
-            timestamp = msg['date']
-            reply_to_id = msg.get('reply_to_message_id')
+            group = data.get(key)
+            if not isinstance(group, dict) or not isinstance(group.get("list"), list):
+                raise ValueError(f"Expected {key}.list array")
+            chats.extend(group["list"])
+    return process(chats, owner_id, "telegram", parse_message)
 
-            normalized = NormalizedMessage(
-                f_id, source, conversation_id, sender_id, is_owner, timestamp, text, reply_to_id)
 
-            normalized_msg.append(normalized)
-            imported += 1
-        except Exception:
-            failed += 1
-            continue
+def process_messages(messages, user_id, conversation_id, source="telegram"):
+    if source != "telegram":
+        raise ValueError("Expected telegram source")
+    rows, stats = parse_export({"id": conversation_id, "messages": messages}, user_id)
+    return (rows, stats.imported_messages, stats.owner_messages,
+            stats.skipped_messages, stats.invalid_messages)
 
-    return (normalized_msg, imported, owner, skipped, failed)
+
+def import_messages(input, output, user_id):
+    return import_file(input, output, user_id, parse_export)

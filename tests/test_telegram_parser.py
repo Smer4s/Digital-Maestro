@@ -7,7 +7,7 @@ def test_regular_text_message():
     {
         "id": 123,
         "type": "message",
-        "date": "2026-10-24T20:53:12",
+        "date": "2026-10-24T20:53:12Z",
         "date_unixtime": "1792864392",
         "from": "user",
         "from_id": "user1234",
@@ -36,7 +36,7 @@ def test_owner_message():
     {
         "id": 123,
         "type": "message",
-        "date": "2026-10-24T20:53:12",
+        "date": "2026-10-24T20:53:12Z",
         "date_unixtime": "1792864392",
         "from": "user",
         "from_id": "user1234",
@@ -97,7 +97,7 @@ def test_empty_text_message():
     {
         "id": 123,
         "type": "message",
-        "date": "2026-10-24T20:53:12",
+        "date": "2026-10-24T20:53:12Z",
         "date_unixtime": "1792864392",
         "from": "user",
         "from_id": "user1234",
@@ -126,7 +126,7 @@ def test_no_unnecessary_field_message():
     {
         "id": 123,
         "type": "message",
-        "date": "2026-10-24T20:53:12",
+        "date": "2026-10-24T20:53:12Z",
         "from": "user",
         "from_id": "user1234",
         "text": "regular text",
@@ -153,7 +153,7 @@ def test_incorrect_json_message():
     msg = """
     {
         "id": 123,
-        "date": "2026-10-24T20:53:12",
+        "date": "2026-10-24T20:53:12Z",
         "date_unixtime": "1792864392",
         "from": "user",
         "from_id": "user1234",
@@ -219,7 +219,7 @@ def test_reply_messages():
         messages, 'owner-id', 'conversation-id', 'telegram')
     assert len(processed_messages) == 2
     assert processed_messages[0].reply_to_id == None
-    assert processed_messages[1].reply_to_id == 1234
+    assert processed_messages[1].reply_to_id == processed_messages[0].id
     assert imported == 2
     assert owner == 0
     assert skipped == 0
